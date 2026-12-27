@@ -48,3 +48,11 @@
 ## 轉正（摘 Beta）待辦
 
 - 依 `languages.md` 補齊 UI 全 18 語系翻譯並完成 `PERSONA-QA.md` 黑盒驗收。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-27T18:21:40.929Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/be-registratie（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/be-registratie/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs be-registratie --sync --queue` 投遞至 `webApps` 待合批收錄。
