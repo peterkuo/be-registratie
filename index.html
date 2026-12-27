@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="author" content="TaiOne">
   <meta name="theme-color" content="#f5f3ec">
-  <meta name="description" content="be-registratie — a simple offline counter for phones, tablets and desktops.">
+  <meta name="description" content="Belgium 3-region property registration tax comparison: Flanders (2% sole home vs 12%), Brussels (12.5% with €200k abattement up to €600k), Wallonia (3% sole home vs 12.5%). 100% local and offline.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="be-registratie">
-  <meta property="og:description" content="be-registratie — a simple offline counter for phones, tablets and desktops.">
-  <title>be-registratie</title>
+  <meta property="og:title" content="BE Regional Stamp Duty (Belgium)">
+  <meta property="og:description" content="Compare Belgian property registration taxes across Flanders (2%), Brussels (12.5% with €200k abattement), and Wallonia (3%) offline.">
+  <title>BE Regional Stamp Duty</title>
   <!-- web:head -->
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/app-192.png">
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./version.js"></script>
   <script defer src="./locales.js"></script>
+  <script defer src="./calc.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./site.js"></script>
   <script defer src="./download.js"></script>
@@ -24,29 +25,249 @@
   <!-- /web:head -->
 </head>
 <body>
-  <main>
-    <header>
-      <strong dir="ltr">be-registratie</strong>
-      <small id="version" dir="ltr"></small>
-      <button id="help" aria-label="Help" aria-haspopup="dialog">?</button>
+  <div id="fatalBanner" class="fatal-banner" role="alert" hidden>
+    <span>An unexpected error occurred. Your inputs stay local.</span>
+    <button id="fatalRecoverBtn" type="button">Reset &amp; reload</button>
+  </div>
+
+  <main data-region="BE">
+    <header class="topbar">
+      <div class="brand">
+        <div class="title-row">
+          <strong id="appTitle" data-text="appTitle">BE Regional Stamp Duty</strong>
+          <span class="region-pill" dir="ltr">BE</span>
+        </div>
+        <small class="meta-ver" dir="ltr"><span id="version">v001</span> · Beta · by TaiOne</small>
+      </div>
+      <button id="help" type="button" aria-label="Help &amp; Rules" aria-haspopup="dialog">?</button>
     </header>
-    <output id="value" dir="ltr">0</output>
-    <section dir="ltr">
-      <button id="subtract" aria-label="−1">−</button>
-      <button id="add" aria-label="+1">+</button>
-    </section>
-    <button id="reset" data-text="clear">Clear</button>
+
+    <div id="reviewWarning" class="review-banner" role="status" hidden>
+      <svg class="inline-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 17.5a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      <span data-text="reviewWarning">Notice: the annual review date (2027-01-01) has passed. Verify the latest Belgian regional rates; calculations remain open.</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button id="tabCompare" type="button" role="tab" aria-selected="true" aria-controls="panelCompare" data-text="tabCompare">3-Region Compare</button>
+      <button id="tabCurve" type="button" role="tab" aria-selected="false" aria-controls="panelCurve" data-text="tabCurve">Curve &amp; Rules</button>
+    </nav>
+
+    <div class="workspace" data-mobile-tab="compare">
+      <section id="panelInput" class="card input-card" aria-label="Property inputs">
+        <div class="field">
+          <span class="field-label" data-text="modeLabel">Buyer profile</span>
+          <div class="seg" role="group" aria-labelledby="modeLabelSpan">
+            <span id="modeLabelSpan" class="sr-only" data-text="modeLabel">Buyer profile</span>
+            <button id="modeSole" type="button" class="seg-btn" aria-pressed="true" data-text="modeSole">Sole &amp; Own Home</button>
+            <button id="modeOther" type="button" class="seg-btn" aria-pressed="false" data-text="modeOther">2nd Home / Invest</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="priceInput" class="field-label" data-text="priceLabel">Purchase Price (EUR)</label>
+            <span id="priceDisplay" class="price-echo tabular" dir="ltr">€ 350.000</span>
+          </div>
+          <div class="stepper">
+            <button id="priceDown" type="button" aria-label="-25,000 EUR" dir="ltr">−25k</button>
+            <div class="money-box" dir="ltr">
+              <span class="currency-prefix">€</span>
+              <input id="priceInput" type="text" inputmode="numeric" size="1" autocomplete="off" value="350000">
+            </div>
+            <button id="priceUp" type="button" aria-label="+25,000 EUR" dir="ltr">+25k</button>
+          </div>
+          <input id="priceRange" type="range" min="50000" max="900000" step="5000" value="350000" aria-label="Purchase price slider">
+          <div class="chip-row" aria-label="Common Belgian prices" dir="ltr">
+            <button type="button" class="chip price-chip" data-price="200000">€200k</button>
+            <button type="button" class="chip price-chip" data-price="350000">€350k</button>
+            <button type="button" class="chip price-chip" data-price="600000">€600k</button>
+            <button type="button" class="chip price-chip" data-price="750000">€750k</button>
+          </div>
+        </div>
+
+        <details id="exceptionsDetails" class="exceptions-box">
+          <summary data-text="exceptionsSummary">Optional regional reliefs (2025–2026)</summary>
+          <div class="exceptions-body">
+            <label class="check-row">
+              <input id="flandersModest" type="checkbox">
+              <span data-text="flandersModestLabel">Flanders: modest home reduction (−€1,867 up to €220k)</span>
+            </label>
+            <label class="check-row sub-check">
+              <input id="flandersCoreCity" type="checkbox">
+              <span data-text="flandersCoreLabel">Flanders: core city / Vlaamse Rand (€240k ceiling)</span>
+            </label>
+            <label class="field">
+              <span class="field-label-sm" data-text="brusselsEpcLabel">Brussels: extra EPC/PEB energy jump (within 5 yrs)</span>
+              <select id="brusselsEpc">
+                <option value="0" data-text="epcOpt0">No EPC renovation jump (+€0)</option>
+                <option value="2" data-text="epcOpt2">2 EPC classes jump (+€50,000 exempt = −€6,250)</option>
+                <option value="3" data-text="epcOpt3">3 EPC classes jump (+€75,000 exempt = −€9,375)</option>
+                <option value="4" data-text="epcOpt4">4 EPC classes jump (+€100,000 exempt = −€12,500)</option>
+              </select>
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <section id="panelCompare" class="card compare-card" aria-live="polite" aria-label="3-Region comparison">
+        <div class="compare-head">
+          <h1 class="card-title" data-text="compareHeading">Regional registration tax comparison</h1>
+          <span class="region-tag" data-text="regionBadge">Belgium · 2025–2026</span>
+        </div>
+
+        <div class="region-grid">
+          <button type="button" id="cardVL" class="region-card is-focused" data-region-card="VL">
+            <div class="rc-top">
+              <span class="rc-name"><i class="dot dot-vl" aria-hidden="true"></i><span data-text="vlName">Flanders</span></span>
+              <span id="badgeVL" class="rc-badge is-lowest" data-text="lowestTag">Lowest</span>
+            </div>
+            <output id="taxVL" class="rc-tax tabular" dir="ltr">€ 7.000,00</output>
+            <div class="rc-meta tabular" dir="ltr">
+              <span id="rateVL">2%</span>
+              <span id="effVL">Eff. 2.00%</span>
+            </div>
+            <div id="noteVL" class="rc-note">2% sole home rate (from 2025)</div>
+            <div class="rc-foot tabular">
+              <span data-text="totalCostLabel">Price + tax</span>
+              <strong id="totalVL" dir="ltr">€ 357.000,00</strong>
+            </div>
+          </button>
+
+          <button type="button" id="cardBRU" class="region-card" data-region-card="BRU">
+            <div class="rc-top">
+              <span class="rc-name"><i class="dot dot-bru" aria-hidden="true"></i><span data-text="bruName">Brussels</span></span>
+              <span id="badgeBRU" class="rc-badge" hidden>Lowest</span>
+            </div>
+            <output id="taxBRU" class="rc-tax tabular" dir="ltr">€ 18.750,00</output>
+            <div class="rc-meta tabular" dir="ltr">
+              <span id="rateBRU">12.5%</span>
+              <span id="effBRU">Eff. 5.36%</span>
+            </div>
+            <div id="noteBRU" class="rc-note">12.5% with €200,000 abattement (−€25,000)</div>
+            <div class="rc-foot tabular">
+              <span data-text="totalCostLabel">Price + tax</span>
+              <strong id="totalBRU" dir="ltr">€ 368.750,00</strong>
+            </div>
+          </button>
+
+          <button type="button" id="cardWAL" class="region-card" data-region-card="WAL">
+            <div class="rc-top">
+              <span class="rc-name"><i class="dot dot-wal" aria-hidden="true"></i><span data-text="walName">Wallonia</span></span>
+              <span id="badgeWAL" class="rc-badge" hidden>Lowest</span>
+            </div>
+            <output id="taxWAL" class="rc-tax tabular" dir="ltr">€ 10.500,00</output>
+            <div class="rc-meta tabular" dir="ltr">
+              <span id="rateWAL">3%</span>
+              <span id="effWAL">Eff. 3.00%</span>
+            </div>
+            <div id="noteWAL" class="rc-note">3% sole home rate (no price ceiling)</div>
+            <div class="rc-foot tabular">
+              <span data-text="totalCostLabel">Price + tax</span>
+              <strong id="totalWAL" dir="ltr">€ 360.500,00</strong>
+            </div>
+          </button>
+        </div>
+
+        <p id="cliffAlert" class="cliff-alert" hidden></p>
+        <p id="spreadSummary" class="spread-summary tabular"></p>
+
+        <div class="action-row">
+          <button id="shareBtn" type="button" class="btn-primary" data-role="share">
+            <svg class="inline-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51 15.42 17.49M15.41 6.51 8.59 10.49"/></svg>
+            <span data-text="shareBtn">Share comparison</span>
+          </button>
+          <button id="printBtn" type="button" class="btn-secondary">
+            <svg class="inline-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span data-text="printBtn">Print A4 Summary</span>
+          </button>
+          <button id="resetBtn" type="button" class="btn-ghost" data-text="resetBtn">Reset</button>
+        </div>
+
+        <p id="disclaimerShort" class="disclaimer" data-text="disclaimerShort"></p>
+      </section>
+
+      <section id="panelCurve" class="card curve-card" aria-label="Tax curve and regional rules">
+        <div class="curve-head">
+          <div>
+            <h2 class="card-subtitle" data-text="curveHeading">Tax Curve (€50k – €900k)</h2>
+            <p class="muted-sm" data-text="curveSub">Highlights the +€25,000 Brussels cliff at €600,001 and the flat 2% / 3% regional lines.</p>
+          </div>
+          <div class="legend" dir="ltr">
+            <span class="leg-item"><i class="dot dot-vl"></i><span data-text="legendVL">Flanders</span></span>
+            <span class="leg-item"><i class="dot dot-wal"></i><span data-text="legendWAL">Wallonia</span></span>
+            <span class="leg-item"><i class="dot dot-bru"></i><span data-text="legendBRU">Brussels</span></span>
+          </div>
+        </div>
+
+        <div class="svg-wrap">
+          <svg id="curveSvg" viewBox="0 0 640 152" role="img" aria-label="Belgium 3-region registration tax curve"></svg>
+        </div>
+
+        <div class="rules-block">
+          <h3 class="rules-title" data-text="rulesHeading">Regional conditions (2025–2026)</h3>
+          <div class="table-wrap">
+            <table class="rules-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-text="colRegion">Region</th>
+                  <th scope="col" data-text="colSoleRate">Sole home</th>
+                  <th scope="col" data-text="colStdRate">Standard</th>
+                  <th scope="col" data-text="colDomicile">Residency &amp; key conditions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong data-text="vlName">Flanders</strong></td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colSoleRate">Sole home</span> 2%</td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colStdRate">Standard</span> 12%</td>
+                  <td data-text="ruleVLDom"></td>
+                </tr>
+                <tr>
+                  <td><strong data-text="bruName">Brussels</strong></td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colSoleRate">Sole home</span> 12.5%*</td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colStdRate">Standard</span> 12.5%</td>
+                  <td data-text="ruleBRUDom"></td>
+                </tr>
+                <tr>
+                  <td><strong data-text="walName">Wallonia</strong></td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colSoleRate">Sole home</span> 3%</td>
+                  <td class="num" dir="ltr"><span class="cell-lbl" data-text="colStdRate">Standard</span> 12.5%</td>
+                  <td data-text="ruleWALDom"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted-sm" data-text="rulesFootnote"></p>
+        </div>
+
+        <div class="curve-print-row">
+          <button id="printBtnCurve" type="button" class="btn-secondary">
+            <svg class="inline-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span data-text="printBtn">Print A4 Summary</span>
+          </button>
+        </div>
+      </section>
+    </div>
   </main>
+
   <dialog aria-labelledby="guide">
-    <form method="dialog">
-      <h2 id="guide" data-text="help">Help</h2>
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help &amp; Rules</h2>
       <button id="close" aria-label="Close">×</button>
     </form>
+
     <div class="lang-row">
       <label for="language" data-text="language">Language</label>
       <select id="language" aria-label="Language"></select>
     </div>
-    <button id="share" type="button" data-text="share">Share</button>
+
+    <section class="help-section">
+      <h3 data-text="guideTitle">About BE Regional Stamp Duty</h3>
+      <p data-text="guideBody1"></p>
+      <p data-text="guideBody2"></p>
+      <p class="disclaimer" data-text="disclaimerShort"></p>
+    </section>
+
     <!-- web:install -->
     <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
     <p data-text="browserUpdates"></p>
@@ -68,6 +289,7 @@
     <h3>Android</h3>
     <p data-text="installAndroid"></p>
     <!-- /web:install -->
+
     <footer>
       <p data-text="author"></p>
       <div class="footer-links">
@@ -77,6 +299,10 @@
       </div>
     </footer>
   </dialog>
-  <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndo" type="button" class="toast-undo" hidden data-text="undo">Undo</button>
+  </div>
 </body>
 </html>
