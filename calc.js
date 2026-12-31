@@ -1,322 +1,349 @@
 'use strict';
 
-// Belgian regional property registration tax (2025-2026) — integer euro-cents math.
-const LAW_META = Object.freeze({
-  region: 'BE',
-  taxYear: '2025-2026',
-  effectiveFrom: '2025-01-01',
-  reviewDue: '2027-01-01',
-  authority: 'Vlaamse Belastingdienst (VLABEL) · Bruxelles Fiscalité · SPW Finances',
-  officialUrl: 'https://www.vlaanderen.be/registratiebelasting'
-});
+// Adapter over calculator-kit deterministic BigInt engine (calc-kit.js + calc-descriptor.js).
+// Preserves the public beCalc / CommonJS contract with zero duplicated statutory math.
+(() => {
+  const isNodeCjs = typeof module !== 'undefined' && typeof document === 'undefined';
+  const kit = isNodeCjs ? require('./calc-kit.js') : window.CalculatorKit;
+  const descriptor = isNodeCjs ? require('./calc-descriptor.js') : window.CalculatorDescriptor;
 
-const REGIONS = Object.freeze(['VL', 'BRU', 'WAL']);
-
-const RULES = Object.freeze({
-  VL: {
-    code: 'VL',
-    soleRateBps: 200,      // 2.00% from 2025-01-01
-    standardRateBps: 1200, // 12.00%
-    modestReductionCents: 186700, // €1,867 (from 2025-01-01)
-    modestCapStandardCents: 22000000, // €220,000
-    modestCapCoreCents: 24000000      // €240,000 (core cities & Vlaamse Rand)
-  },
-  BRU: {
-    code: 'BRU',
-    soleRateBps: 1250,     // 12.50%
-    standardRateBps: 1250, // 12.50%
-    abattementCents: 20000000, // €200,000 tax-free slice
-    abattementCapCents: 60000000, // €600,000 hard price ceiling
-    epcStepCents: 2500000  // €25,000 extra exempt base per EPC class jumped (min 2)
-  },
-  WAL: {
-    code: 'WAL',
-    soleRateBps: 300,      // 3.00% from 2025-01-01 (no price cap)
-    standardRateBps: 1250  // 12.50%
+  if (!kit || !descriptor) {
+    throw new Error('Missing calculator-kit runtime or descriptor');
   }
-});
 
-const DEFAULT_PRICE_CENTS = 35000000; // €350,000 realistic BE benchmark
-const MAX_PRICE_CENTS = 500000000;    // €5,000,000
+  const engine = kit.createCalculatorEngine(descriptor);
+  const p = descriptor.params.be2025_2026;
 
-function parseIsoDateUtc(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
-  if (!m) return NaN;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const ms = Date.UTC(year, month - 1, day);
-  const d = new Date(ms);
-  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
-    return NaN;
-  }
-  return ms;
-}
+  const LAW_META = Object.freeze({
+    region: descriptor.LAW_META.region,
+    taxYear: descriptor.LAW_META.taxYear,
+    effectiveFrom: descriptor.LAW_META.effectiveFrom,
+    reviewDue: descriptor.LAW_META.reviewDue,
+    authority: descriptor.LAW_META.authority,
+    officialUrl: descriptor.LAW_META.officialUrl
+  });
 
-function isLawReviewDue(now = new Date()) {
-  const dueMs = parseIsoDateUtc(LAW_META.reviewDue);
-  if (!Number.isFinite(dueMs)) return false;
-  const d = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(d.getTime())) return false;
-  const todayUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  return todayUtc >= dueMs;
-}
+  const REGIONS = Object.freeze(['VL', 'BRU', 'WAL']);
 
-function parseEuroInputToCents(raw) {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw) || raw < 0) return 0;
-    return Math.min(MAX_PRICE_CENTS, Math.round(raw * 100));
-  }
-  const cleaned = String(raw ?? '').replace(/[€\s]/g, '').trim();
-  if (!cleaned) return 0;
-  const lastDot = cleaned.lastIndexOf('.');
-  const lastComma = cleaned.lastIndexOf(',');
-  let normalized = cleaned;
-  if (lastComma > lastDot) {
-    if (lastDot === -1 && /^\d{1,3}(,\d{3})+$/.test(cleaned)) {
-      normalized = cleaned.replaceAll(',', '');
-    } else {
-      normalized = cleaned.replaceAll('.', '').replace(',', '.');
-    }
-  } else if (lastDot > lastComma) {
-    const afterDot = cleaned.slice(lastDot + 1);
-    if (afterDot.length === 3 && /^\d+$/.test(afterDot) && cleaned.indexOf('.') !== -1) {
-      normalized = cleaned.replaceAll('.', '');
-    } else {
-      normalized = cleaned.replaceAll(',', '');
-    }
-  } else {
-    normalized = cleaned.replace(',', '.');
-  }
-  const val = Number.parseFloat(normalized);
-  if (!Number.isFinite(val) || val < 0) return 0;
-  return Math.min(MAX_PRICE_CENTS, Math.round(val * 100));
-}
-
-function sanitizeOptions(input = {}) {
-  const priceCents = Math.max(0, Math.min(MAX_PRICE_CENTS, Math.round(Number(input.priceCents) || 0)));
-  const mode = input.mode === 'other' ? 'other' : 'sole';
-  const focusRegion = REGIONS.includes(input.focusRegion) ? input.focusRegion : 'VL';
-  const flandersModest = Boolean(input.flandersModest);
-  const flandersCoreCity = Boolean(input.flandersCoreCity);
-  const rawEpc = Number(input.brusselsEpcClasses) || 0;
-  const brusselsEpcClasses = [0, 2, 3, 4].includes(rawEpc) ? rawEpc : 0;
-  return {
-    priceCents,
-    mode,
-    focusRegion,
-    flandersModest,
-    flandersCoreCity,
-    brusselsEpcClasses
-  };
-}
-
-function calcRegionTax(regionCode, opts) {
-  const { priceCents, mode, flandersModest, flandersCoreCity, brusselsEpcClasses } = opts;
-  const isSole = mode === 'sole';
-
-  if (regionCode === 'VL') {
-    const r = RULES.VL;
-    const rateBps = isSole ? r.soleRateBps : r.standardRateBps;
-    const standardTaxCents = Math.round((priceCents * r.standardRateBps) / 10000);
-    const grossTaxCents = Math.round((priceCents * rateBps) / 10000);
-    const modestCapCents = flandersCoreCity ? r.modestCapCoreCents : r.modestCapStandardCents;
-    let reductionCents = 0;
-    let modestStatus = 'off';
-    if (isSole && flandersModest && priceCents > 0) {
-      if (priceCents <= modestCapCents) {
-        reductionCents = Math.min(grossTaxCents, r.modestReductionCents);
-        modestStatus = 'applied';
-      } else {
-        modestStatus = 'overCap';
-      }
-    }
-    const taxCents = grossTaxCents - reductionCents;
-    const totalAcquisitionCents = priceCents + taxCents;
-    const effectiveRateBps = priceCents > 0 ? Math.round((taxCents * 10000) / priceCents) : 0;
-    return {
+  const RULES = Object.freeze({
+    VL: Object.freeze({
       code: 'VL',
-      priceCents,
-      nominalRateBps: rateBps,
-      effectiveRateBps,
-      taxableBaseCents: priceCents,
-      exemptBaseCents: 0,
-      grossTaxCents,
-      reductionCents,
-      taxCents,
-      totalAcquisitionCents,
-      standardTaxCents,
-      savingsVsStandardCents: Math.max(0, standardTaxCents - taxCents),
-      abattementStatus: modestStatus,
-      modestCapCents
-    };
+      soleRateBps: Number(p.vlSoleRateBps),
+      standardRateBps: Number(p.vlStandardRateBps),
+      modestReductionCents: Number(p.vlModestReductionCents),
+      modestCapStandardCents: Number(p.vlModestCapStandardCents),
+      modestCapCoreCents: Number(p.vlModestCapCoreCents)
+    }),
+    BRU: Object.freeze({
+      code: 'BRU',
+      soleRateBps: Number(p.bruSoleRateBps),
+      standardRateBps: Number(p.bruStandardRateBps),
+      abattementCents: Number(p.bruAbattementCents),
+      abattementCapCents: Number(p.bruAbattementCapCents),
+      epcStepCents: Number(p.bruEpcStepCents)
+    }),
+    WAL: Object.freeze({
+      code: 'WAL',
+      soleRateBps: Number(p.walSoleRateBps),
+      standardRateBps: Number(p.walStandardRateBps)
+    })
+  });
+
+  const DEFAULT_PRICE_CENTS = 35000000;
+  const MAX_PRICE_CENTS = Number(p.maxPriceCents);
+  const MAX_PRICE_BIGINT = BigInt(p.maxPriceCents);
+  const ALLOWED_HASH_KEYS = new Set([
+    'p', 'm', 'f', 'vm', 'vc', 'epc',
+    'v', 'purchasePrice', 'mode', 'focusRegion', 'flandersModest', 'flandersCoreCity', 'brusselsEpcClasses'
+  ]);
+
+  function parseIsoDateUtc(iso) {
+    const parsed = kit.parseStrictIsoDate(String(iso || '').trim());
+    if (parsed.status !== 'ok') return NaN;
+    const { year, month, day } = parsed.value;
+    return Date.UTC(year, month - 1, day);
   }
 
-  if (regionCode === 'BRU') {
-    const r = RULES.BRU;
-    const rateBps = isSole ? r.soleRateBps : r.standardRateBps;
-    const standardTaxCents = Math.round((priceCents * r.standardRateBps) / 10000);
-    let exemptBaseCents = 0;
-    let abattementStatus = 'off';
-    if (isSole && priceCents > 0) {
-      if (priceCents <= r.abattementCapCents) {
-        const epcExtra = brusselsEpcClasses >= 2 ? brusselsEpcClasses * r.epcStepCents : 0;
-        exemptBaseCents = Math.min(priceCents, r.abattementCents + epcExtra);
-        abattementStatus = brusselsEpcClasses >= 2 ? 'epc' : 'applied';
-      } else {
-        abattementStatus = 'overCap';
+  // R130: UTC date >= LAW_META.reviewDue triggers warning banner while keeping calculations open.
+  function isLawReviewDue(now = new Date()) {
+    const dueMs = parseIsoDateUtc(LAW_META.reviewDue);
+    if (!Number.isFinite(dueMs)) return false;
+    const d = now instanceof Date ? now : new Date(now);
+    if (Number.isNaN(d.getTime())) return false;
+    const todayUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    return todayUtc >= dueMs;
+  }
+
+  function parseEuroInputStrict(raw) {
+    if (typeof raw === 'number') {
+      if (!Number.isFinite(raw) || raw < 0) {
+        return { ok: false, status: 'invalid', cents: null, reason: 'negative-or-nonfinite' };
+      }
+      try {
+        const centsBig = kit.roundMajorNumberToMinorBigInt(raw, 2, 'HALF_UP');
+        if (centsBig > MAX_PRICE_BIGINT) {
+          return { ok: false, status: 'outOfRange', cents: null, reason: 'above-max' };
+        }
+        return { ok: true, status: 'ok', cents: kit.toSafeIntegerOrThrow(centsBig), reason: null };
+      } catch {
+        return { ok: false, status: 'outOfRange', cents: null, reason: 'above-max' };
       }
     }
-    const taxableBaseCents = priceCents - exemptBaseCents;
-    const taxCents = Math.round((taxableBaseCents * rateBps) / 10000);
-    const totalAcquisitionCents = priceCents + taxCents;
-    const effectiveRateBps = priceCents > 0 ? Math.round((taxCents * 10000) / priceCents) : 0;
+
+    const stripped = String(raw ?? '').replace(/[€\u0020\u00A0\u202F]/g, '').trim();
+    if (!stripped) {
+      return { ok: false, status: 'missing', cents: null, reason: 'empty' };
+    }
+
+    const lastDot = stripped.lastIndexOf('.');
+    const lastComma = stripped.lastIndexOf(',');
+    let decimal = ',';
+    let group = '.';
+
+    if (lastComma > lastDot) {
+      if (lastDot === -1 && /^\d{1,3}(,\d{3})+$/.test(stripped)) {
+        decimal = '.';
+        group = ',';
+      } else {
+        decimal = ',';
+        group = '.';
+      }
+    } else if (lastDot > lastComma) {
+      if (lastComma !== -1 || /^\d+\.\d{1,2}$/.test(stripped)) {
+        decimal = '.';
+        group = ',';
+      } else {
+        decimal = ',';
+        group = '.';
+      }
+    }
+
+    const parsed = kit.parseStrictInputNumber(stripped, {
+      digits: 2,
+      decimal,
+      group,
+      allowGrouping: true,
+      allowSpaceGrouping: false,
+      signed: false,
+      min: 0n,
+      max: MAX_PRICE_BIGINT
+    });
+
+    if (parsed.status !== 'ok') {
+      return { ok: false, status: parsed.status, cents: null, reason: parsed.reason };
+    }
+    try {
+      return { ok: true, status: 'ok', cents: kit.toSafeIntegerOrThrow(parsed.value), reason: null };
+    } catch {
+      return { ok: false, status: 'outOfRange', cents: null, reason: 'above-max' };
+    }
+  }
+
+  function parseEuroInputToCents(raw) {
+    const res = parseEuroInputStrict(raw);
+    if (!res.ok) return 0;
+    return res.cents;
+  }
+
+  function sanitizeOptions(input = {}) {
+    const priceCents = Math.max(0, Math.min(MAX_PRICE_CENTS, Math.round(Number(input.priceCents) || 0)));
+    const mode = input.mode === 'other' ? 'other' : 'sole';
+    const focusRegion = REGIONS.includes(input.focusRegion) ? input.focusRegion : 'VL';
+    const flandersModest = Boolean(input.flandersModest);
+    const flandersCoreCity = Boolean(input.flandersCoreCity);
+    const rawEpc = Number(input.brusselsEpcClasses) || 0;
+    const brusselsEpcClasses = [0, 2, 3, 4].includes(rawEpc) ? rawEpc : 0;
     return {
-      code: 'BRU',
       priceCents,
-      nominalRateBps: rateBps,
-      effectiveRateBps,
-      taxableBaseCents,
-      exemptBaseCents,
-      grossTaxCents: standardTaxCents,
-      reductionCents: Math.max(0, standardTaxCents - taxCents),
-      taxCents,
-      totalAcquisitionCents,
-      standardTaxCents,
-      savingsVsStandardCents: Math.max(0, standardTaxCents - taxCents),
-      abattementStatus,
-      capCents: r.abattementCapCents
+      mode,
+      focusRegion,
+      flandersModest,
+      flandersCoreCity,
+      brusselsEpcClasses
     };
   }
 
-  // Wallonia (WAL)
-  const r = RULES.WAL;
-  const rateBps = isSole ? r.soleRateBps : r.standardRateBps;
-  const standardTaxCents = Math.round((priceCents * r.standardRateBps) / 10000);
-  const taxCents = Math.round((priceCents * rateBps) / 10000);
-  const totalAcquisitionCents = priceCents + taxCents;
-  const effectiveRateBps = priceCents > 0 ? Math.round((taxCents * 10000) / priceCents) : 0;
-  return {
-    code: 'WAL',
-    priceCents,
-    nominalRateBps: rateBps,
-    effectiveRateBps,
-    taxableBaseCents: priceCents,
-    exemptBaseCents: 0,
-    grossTaxCents: taxCents,
-    reductionCents: 0,
-    taxCents,
-    totalAcquisitionCents,
-    standardTaxCents,
-    savingsVsStandardCents: Math.max(0, standardTaxCents - taxCents),
-    abattementStatus: isSole ? 'uncapped' : 'off'
-  };
-}
-
-function compareAllRegions(rawInput = {}) {
-  const opts = sanitizeOptions(rawInput);
-  const regions = {
-    VL: calcRegionTax('VL', opts),
-    BRU: calcRegionTax('BRU', opts),
-    WAL: calcRegionTax('WAL', opts)
-  };
-  const list = REGIONS.map(code => regions[code]);
-  let minTax = Infinity;
-  let maxTax = -Infinity;
-  for (const item of list) {
-    if (item.taxCents < minTax) minTax = item.taxCents;
-    if (item.taxCents > maxTax) maxTax = item.taxCents;
+  function evaluateKit(opts) {
+    const clean = sanitizeOptions(opts);
+    const priceStr = kit.formatMinorToDecimalString(BigInt(clean.priceCents), 2, ',');
+    const res = engine.evaluate({
+      purchasePrice: priceStr,
+      mode: clean.mode,
+      focusRegion: clean.focusRegion,
+      flandersModest: clean.flandersModest,
+      flandersCoreCity: clean.flandersCoreCity,
+      brusselsEpcClasses: String(clean.brusselsEpcClasses)
+    });
+    if (!res.actionsAllowed || !res.snapshot) {
+      throw new Error(`calculator-kit evaluation failed: ${res.reason || res.status}`);
+    }
+    return { clean, out: res.snapshot.outputs };
   }
-  const lowestCodes = opts.priceCents > 0
-    ? list.filter(item => item.taxCents === minTax).map(item => item.code)
-    : [];
-  const spreadCents = opts.priceCents > 0 ? (maxTax - minTax) : 0;
-  const brusselsCliff = opts.mode === 'sole' && opts.priceCents > RULES.BRU.abattementCapCents;
-  const brusselsNearCliff = opts.mode === 'sole'
-    && opts.priceCents >= 55000000
-    && opts.priceCents <= RULES.BRU.abattementCapCents;
 
-  return {
-    options: opts,
-    regions,
-    lowestCodes,
-    minTaxCents: opts.priceCents > 0 ? minTax : 0,
-    maxTaxCents: opts.priceCents > 0 ? maxTax : 0,
-    spreadCents,
-    brusselsCliff,
-    brusselsNearCliff
-  };
-}
+  function toNum(v) {
+    return typeof v === 'bigint' ? kit.toSafeIntegerOrThrow(v) : Number(v);
+  }
 
-function buildCurveSamples(opts) {
-  const clean = sanitizeOptions(opts);
-  // Sample €50k..€900k plus exact Brussels €600k/€600,001 cliff edges
-  const points = [
-    5000000, 10000000, 15000000, 20000000, 25000000, 30000000,
-    35000000, 40000000, 45000000, 50000000, 55000000, 60000000,
-    60000100, 65000000, 70000000, 75000000, 80000000, 85000000, 90000000
-  ];
-  return points.map(priceCents => {
-    const cmp = compareAllRegions({ ...clean, priceCents });
+  function mapRegions(clean, out) {
+    const priceCents = toNum(out.priceCents);
     return {
-      priceCents,
-      VL: cmp.regions.VL.taxCents,
-      BRU: cmp.regions.BRU.taxCents,
-      WAL: cmp.regions.WAL.taxCents
+      VL: {
+        code: 'VL',
+        priceCents,
+        nominalRateBps: toNum(out.vlNominalRateBps),
+        effectiveRateBps: toNum(out.vlEffectiveRateBps),
+        taxableBaseCents: priceCents,
+        exemptBaseCents: 0,
+        grossTaxCents: toNum(out.vlGrossTaxCents),
+        reductionCents: toNum(out.vlReductionCents),
+        taxCents: toNum(out.vlTaxCents),
+        totalAcquisitionCents: toNum(out.vlTotalAcquisitionCents),
+        standardTaxCents: toNum(out.vlStandardTaxCents),
+        savingsVsStandardCents: toNum(out.vlSavingsVsStandardCents),
+        abattementStatus: out.vlAbattementStatus,
+        modestCapCents: toNum(out.vlModestCapCents)
+      },
+      BRU: {
+        code: 'BRU',
+        priceCents,
+        nominalRateBps: toNum(out.bruNominalRateBps),
+        effectiveRateBps: toNum(out.bruEffectiveRateBps),
+        taxableBaseCents: toNum(out.bruTaxableBaseCents),
+        exemptBaseCents: toNum(out.bruExemptBaseCents),
+        grossTaxCents: toNum(out.bruStandardTaxCents),
+        reductionCents: toNum(out.bruReductionCents),
+        taxCents: toNum(out.bruTaxCents),
+        totalAcquisitionCents: toNum(out.bruTotalAcquisitionCents),
+        standardTaxCents: toNum(out.bruStandardTaxCents),
+        savingsVsStandardCents: toNum(out.bruReductionCents),
+        abattementStatus: out.bruAbattementStatus,
+        capCents: RULES.BRU.abattementCapCents
+      },
+      WAL: {
+        code: 'WAL',
+        priceCents,
+        nominalRateBps: toNum(out.walNominalRateBps),
+        effectiveRateBps: toNum(out.walEffectiveRateBps),
+        taxableBaseCents: priceCents,
+        exemptBaseCents: 0,
+        grossTaxCents: toNum(out.walTaxCents),
+        reductionCents: 0,
+        taxCents: toNum(out.walTaxCents),
+        totalAcquisitionCents: toNum(out.walTotalAcquisitionCents),
+        standardTaxCents: toNum(out.walStandardTaxCents),
+        savingsVsStandardCents: toNum(out.walSavingsVsStandardCents),
+        abattementStatus: out.walAbattementStatus
+      }
     };
-  });
-}
+  }
 
-function encodeHashState(opts) {
-  const clean = sanitizeOptions(opts);
-  const params = new URLSearchParams();
-  params.set('p', String(Math.round(clean.priceCents / 100)));
-  params.set('m', clean.mode);
-  params.set('f', clean.focusRegion);
-  if (clean.flandersModest) params.set('vm', '1');
-  if (clean.flandersCoreCity) params.set('vc', '1');
-  if (clean.brusselsEpcClasses >= 2) params.set('epc', String(clean.brusselsEpcClasses));
-  return '#' + params.toString();
-}
+  function calcRegionTax(regionCode, opts) {
+    const { clean, out } = evaluateKit(opts);
+    const regions = mapRegions(clean, out);
+    return regions[regionCode] || regions.WAL;
+  }
 
-function decodeHashState(hashStr) {
-  const raw = String(hashStr || '').replace(/^#/, '').trim();
-  if (!raw) return null;
-  const params = new URLSearchParams(raw);
-  if (!params.has('p') && !params.has('m')) return null;
-  const priceEuros = Number(params.get('p'));
-  const priceCents = Number.isFinite(priceEuros) && priceEuros >= 0
-    ? Math.min(MAX_PRICE_CENTS, Math.round(priceEuros * 100))
-    : DEFAULT_PRICE_CENTS;
-  return sanitizeOptions({
-    priceCents,
-    mode: params.get('m') === 'other' ? 'other' : 'sole',
-    focusRegion: params.get('f') || 'VL',
-    flandersModest: params.get('vm') === '1',
-    flandersCoreCity: params.get('vc') === '1',
-    brusselsEpcClasses: Number(params.get('epc')) || 0
-  });
-}
+  function compareAllRegions(rawInput = {}) {
+    const { clean, out } = evaluateKit(rawInput);
+    const regions = mapRegions(clean, out);
+    const hasPrice = clean.priceCents > 0;
+    const lowestCodes = hasPrice ? [...out.regionComparison.winnerIds] : [];
 
-const calcApi = {
-  LAW_META,
-  REGIONS,
-  RULES,
-  DEFAULT_PRICE_CENTS,
-  MAX_PRICE_CENTS,
-  parseIsoDateUtc,
-  isLawReviewDue,
-  parseEuroInputToCents,
-  sanitizeOptions,
-  calcRegionTax,
-  compareAllRegions,
-  buildCurveSamples,
-  encodeHashState,
-  decodeHashState
-};
+    return {
+      options: clean,
+      regions,
+      lowestCodes,
+      minTaxCents: hasPrice ? toNum(out.minTaxCents) : 0,
+      maxTaxCents: hasPrice ? toNum(out.maxTaxCents) : 0,
+      spreadCents: hasPrice ? toNum(out.spreadCents) : 0,
+      brusselsCliff: Boolean(out.brusselsCliff),
+      brusselsNearCliff: Boolean(out.brusselsNearCliff)
+    };
+  }
 
-if (typeof module !== 'undefined' && typeof document === 'undefined') {
-  module.exports = calcApi;
-} else if (typeof window !== 'undefined') {
-  window.beCalc = calcApi;
-}
+  function buildCurveSamples(opts) {
+    const clean = sanitizeOptions(opts);
+    const points = [
+      5000000, 10000000, 15000000, 20000000, 25000000, 30000000,
+      35000000, 40000000, 45000000, 50000000, 55000000, 60000000,
+      60000100, 65000000, 70000000, 75000000, 80000000, 85000000, 90000000
+    ];
+    return points.map(priceCents => {
+      const cmp = compareAllRegions({ ...clean, priceCents });
+      return {
+        priceCents,
+        VL: cmp.regions.VL.taxCents,
+        BRU: cmp.regions.BRU.taxCents,
+        WAL: cmp.regions.WAL.taxCents
+      };
+    });
+  }
+
+  function encodeHashState(opts) {
+    const clean = sanitizeOptions(opts);
+    const params = new URLSearchParams();
+    params.set('p', String(Math.round(clean.priceCents / 100)));
+    params.set('m', clean.mode);
+    params.set('f', clean.focusRegion);
+    if (clean.flandersModest) params.set('vm', '1');
+    if (clean.flandersCoreCity) params.set('vc', '1');
+    if (clean.brusselsEpcClasses >= 2) params.set('epc', String(clean.brusselsEpcClasses));
+    return '#' + params.toString();
+  }
+
+  function decodeHashState(hashStr) {
+    const parsed = kit.parseStrictScenarioHash(hashStr, ALLOWED_HASH_KEYS);
+    if (parsed.status !== 'valid') return null;
+    const kv = parsed.params;
+    const hasLegacy = Object.hasOwn(kv, 'p') || Object.hasOwn(kv, 'm');
+    const hasKit = Object.hasOwn(kv, 'purchasePrice') || Object.hasOwn(kv, 'mode');
+    if (!hasLegacy && !hasKit) return null;
+
+    let priceCents = DEFAULT_PRICE_CENTS;
+    const rawPrice = Object.hasOwn(kv, 'p') ? kv.p : kv.purchasePrice;
+    if (rawPrice !== undefined) {
+      const strict = parseEuroInputStrict(rawPrice);
+      priceCents = strict.ok ? strict.cents : DEFAULT_PRICE_CENTS;
+    }
+
+    const modeVal = Object.hasOwn(kv, 'm') ? kv.m : kv.mode;
+    const focusVal = Object.hasOwn(kv, 'f') ? kv.f : kv.focusRegion;
+    const modestVal = Object.hasOwn(kv, 'vm') ? kv.vm === '1' : kv.flandersModest === 'true';
+    const coreVal = Object.hasOwn(kv, 'vc') ? kv.vc === '1' : kv.flandersCoreCity === 'true';
+    const epcRaw = Object.hasOwn(kv, 'epc') ? kv.epc : kv.brusselsEpcClasses;
+
+    return sanitizeOptions({
+      priceCents,
+      mode: modeVal === 'other' ? 'other' : 'sole',
+      focusRegion: focusVal || 'VL',
+      flandersModest: modestVal,
+      flandersCoreCity: coreVal,
+      brusselsEpcClasses: Number(epcRaw) || 0
+    });
+  }
+
+  const calcApi = {
+    LAW_META,
+    REGIONS,
+    RULES,
+    DEFAULT_PRICE_CENTS,
+    MAX_PRICE_CENTS,
+    ENGINE_VERSION: kit.ENGINE_VERSION,
+    parseIsoDateUtc,
+    isLawReviewDue,
+    parseEuroInputStrict,
+    parseEuroInputToCents,
+    sanitizeOptions,
+    calcRegionTax,
+    compareAllRegions,
+    buildCurveSamples,
+    encodeHashState,
+    decodeHashState
+  };
+
+  if (isNodeCjs) {
+    module.exports = calcApi;
+  } else if (typeof window !== 'undefined') {
+    window.beCalc = calcApi;
+  }
+})();

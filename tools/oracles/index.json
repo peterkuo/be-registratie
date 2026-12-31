@@ -1,0 +1,650 @@
+{
+  "schemaVersion": "1.0.0",
+  "appId": "be-registratie",
+  "cases": [
+    {
+      "id": "BE-LAW-SPEC-01-VL-SOLE-350K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/registratiebelasting/verkooprecht"
+      ],
+      "input": {
+        "purchasePrice": "350000",
+        "mode": "sole",
+        "focusRegion": "VL",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlTaxCents": "700000",
+        "bruTaxCents": "1875000",
+        "walTaxCents": "1050000",
+        "minTaxCents": "700000",
+        "spreadCents": "1175000",
+        "brusselsCliff": false,
+        "brusselsNearCliff": false
+      },
+      "derivation": [
+        "Flanders sole own residence 2025-2026: 350,000.00 * 2% = 7,000.00 EUR (700000 cents)",
+        "Brussels sole own residence <= 600,000: (350,000 - 200,000) * 12.5% = 150,000 * 0.125 = 18,750.00 EUR (1875000 cents)",
+        "Wallonia sole own residence: 350,000.00 * 3% = 10,500.00 EUR (1050000 cents)",
+        "Spread = 1,875,000 - 700,000 = 1,175,000 cents (€11,750.00)"
+      ]
+    },
+    {
+      "id": "BE-LAW-SPEC-02-VL-INVEST-350K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/registratiebelasting/verkooprecht"
+      ],
+      "input": {
+        "purchasePrice": "350000",
+        "mode": "other",
+        "focusRegion": "VL",
+        "flandersModest": true,
+        "flandersCoreCity": true,
+        "brusselsEpcClasses": "4"
+      },
+      "expected": {
+        "vlTaxCents": "4200000",
+        "bruTaxCents": "4375000",
+        "walTaxCents": "4375000",
+        "vlAbattementStatus": "off",
+        "bruAbattementStatus": "off",
+        "walAbattementStatus": "off"
+      },
+      "derivation": [
+        "Non-sole/investment property disables all sole-home reliefs (even if toggled on)",
+        "Flanders standard rate: 350,000 * 12% = 42,000.00 EUR (4200000 cents)",
+        "Brussels & Wallonia standard rate: 350,000 * 12.5% = 43,750.00 EUR (4375000 cents)"
+      ]
+    },
+    {
+      "id": "BE-LAW-SPEC-03-WAL-SOLE-300K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2",
+        "https://www.notaris.be/wonen/kopen-en-verkopen/de-registratiebelasting"
+      ],
+      "input": {
+        "purchasePrice": "300000",
+        "mode": "sole",
+        "focusRegion": "WAL",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlTaxCents": "600000",
+        "bruTaxCents": "1250000",
+        "walTaxCents": "900000",
+        "focusedTaxCents": "900000",
+        "walTotalAcquisitionCents": "30900000"
+      },
+      "derivation": [
+        "Wallonia sole own residence: 300,000 * 3% = 9,000.00 EUR (900000 cents)",
+        "Total acquisition = 300,000 + 9,000 = 309,000.00 EUR (30900000 cents)"
+      ]
+    },
+    {
+      "id": "BE-LAW-SPEC-04-BRU-SOLE-400K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2",
+        "https://www.notaris.be/wonen/kopen-en-verkopen/de-registratiebelasting"
+      ],
+      "input": {
+        "purchasePrice": "400000",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "bruExemptBaseCents": "20000000",
+        "bruTaxableBaseCents": "20000000",
+        "bruTaxCents": "2500000",
+        "bruReductionCents": "2500000",
+        "bruEffectiveRateBps": "625"
+      },
+      "derivation": [
+        "Brussels sole home €400,000 <= €600,000 cap -> €200,000 abattement",
+        "Taxable base = 400,000 - 200,000 = 200,000 EUR",
+        "Duty = 200,000 * 12.5% = 25,000.00 EUR (2500000 cents); eff. rate = 6.25% (625 bps)"
+      ]
+    },
+    {
+      "id": "BE-LAW-SPEC-05-BRU-INVEST-400K",
+      "kind": "normal",
+      "origin": "official-example",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2",
+        "https://www.notaris.be/wonen/kopen-en-verkopen/de-registratiebelasting"
+      ],
+      "input": {
+        "purchasePrice": "400000",
+        "mode": "other",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlTaxCents": "4800000",
+        "bruExemptBaseCents": "0",
+        "bruTaxCents": "5000000",
+        "walTaxCents": "5000000"
+      },
+      "derivation": [
+        "Brussels investment property: no abattement -> 400,000 * 12.5% = 50,000.00 EUR (5000000 cents)",
+        "Flanders standard: 400,000 * 12% = 48,000.00 EUR (4800000 cents)",
+        "Wallonia standard: 400,000 * 12.5% = 50,000.00 EUR (5000000 cents)"
+      ]
+    },
+    {
+      "id": "BE-BRU-SOLE-200K-FULL-EXEMPT",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2"
+      ],
+      "input": {
+        "purchasePrice": "200000",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlTaxCents": "400000",
+        "bruTaxCents": "0",
+        "bruEffectiveRateBps": "0",
+        "walTaxCents": "600000",
+        "minTaxCents": "0"
+      },
+      "derivation": [
+        "Brussels €200,000 sole home is completely covered by €200,000 abattement -> €0.00 tax",
+        "Flanders 2% = €4,000.00; Wallonia 3% = €6,000.00; Brussels wins"
+      ]
+    },
+    {
+      "id": "BE-BRU-CLIFF-600K-AT-CAP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2"
+      ],
+      "input": {
+        "purchasePrice": "600000",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "bruExemptBaseCents": "20000000",
+        "bruTaxCents": "5000000",
+        "brusselsCliff": false,
+        "brusselsNearCliff": true
+      },
+      "derivation": [
+        "Brussels exact ceiling €600,000 retains €200,000 abattement",
+        "(600,000 - 200,000) * 12.5% = 50,000.00 EUR (5000000 cents)",
+        "Flagged as brusselsNearCliff=true, brusselsCliff=false"
+      ]
+    },
+    {
+      "id": "BE-BRU-CLIFF-600001-OVER-CAP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S2"
+      ],
+      "input": {
+        "purchasePrice": "600001",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "bruExemptBaseCents": "0",
+        "bruTaxCents": "7500013",
+        "bruAbattementStatus": "overCap",
+        "brusselsCliff": true,
+        "brusselsNearCliff": false
+      },
+      "derivation": [
+        "Brussels €600,001 exceeds €600,000 hard cap -> €200,000 abattement completely lost",
+        "600,001 * 0.125 = 75,000.125 EUR -> round HALF_UP to cents = 75,000.13 EUR (7500013 cents)"
+      ]
+    },
+    {
+      "id": "BE-BRU-EPC-2-JUMP-350K",
+      "kind": "normal",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "https://www.notaris.be/wonen/kopen-en-verkopen/de-registratiebelasting",
+        "https://be.brussels"
+      ],
+      "input": {
+        "purchasePrice": "350000",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "2"
+      },
+      "expected": {
+        "bruExemptBaseCents": "25000000",
+        "bruTaxableBaseCents": "10000000",
+        "bruTaxCents": "1250000",
+        "bruAbattementStatus": "epc"
+      },
+      "derivation": [
+        "Base €200,000 + 2 EPC classes * €25,000 = €250,000 exempt",
+        "(350,000 - 250,000) * 12.5% = 12,500.00 EUR (1250000 cents)"
+      ]
+    },
+    {
+      "id": "BE-BRU-EPC-3-CAP-250K",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "https://www.notaris.be/wonen/kopen-en-verkopen/de-registratiebelasting"
+      ],
+      "input": {
+        "purchasePrice": "250000",
+        "mode": "sole",
+        "focusRegion": "BRU",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "3"
+      },
+      "expected": {
+        "bruExemptBaseCents": "25000000",
+        "bruTaxableBaseCents": "0",
+        "bruTaxCents": "0",
+        "bruAbattementStatus": "epc"
+      },
+      "derivation": [
+        "Base €200,000 + 3 * €25,000 = €275,000 exempt, clamped to €250,000 purchase price",
+        "Taxable base = 0 -> tax = 0 cents"
+      ]
+    },
+    {
+      "id": "BE-VL-MODEST-220K-AT-CAP",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "https://www.vlaanderen.be/belastingen-en-begroting/vlaamse-belastingen/registratiebelasting/verkooprecht"
+      ],
+      "input": {
+        "purchasePrice": "220000",
+        "mode": "sole",
+        "focusRegion": "VL",
+        "flandersModest": true,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlGrossTaxCents": "440000",
+        "vlReductionCents": "186700",
+        "vlTaxCents": "253300",
+        "vlAbattementStatus": "applied"
+      },
+      "derivation": [
+        "220,000 * 2% = 4,400.00 EUR",
+        "Standard modest home cap is €220,000 inclusive -> subtract €1,867.00 = €2,533.00 (253300 cents)"
+      ]
+    },
+    {
+      "id": "BE-VL-MODEST-230K-STD-OVER",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "tools/verify.mjs"
+      ],
+      "input": {
+        "purchasePrice": "230000",
+        "mode": "sole",
+        "focusRegion": "VL",
+        "flandersModest": true,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlGrossTaxCents": "460000",
+        "vlReductionCents": "0",
+        "vlTaxCents": "460000",
+        "vlAbattementStatus": "overCap"
+      },
+      "derivation": [
+        "€230,000 exceeds non-core modest home cap €220,000 -> €1,867 reduction lost",
+        "230,000 * 2% = 4,600.00 EUR (460000 cents)"
+      ]
+    },
+    {
+      "id": "BE-VL-MODEST-230K-CORE-APPLIED",
+      "kind": "boundary",
+      "origin": "historical-regression",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "tools/verify.mjs"
+      ],
+      "input": {
+        "purchasePrice": "230000",
+        "mode": "sole",
+        "focusRegion": "VL",
+        "flandersModest": true,
+        "flandersCoreCity": true,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlGrossTaxCents": "460000",
+        "vlReductionCents": "186700",
+        "vlTaxCents": "273300",
+        "vlAbattementStatus": "applied",
+        "vlModestCapCents": "24000000"
+      },
+      "derivation": [
+        "Core city / Vlaamse Rand cap is €240,000 -> €230,000 qualifies",
+        "4,600.00 - 1,867.00 = 2,733.00 EUR (273300 cents)"
+      ]
+    },
+    {
+      "id": "BE-VL-BRU-TIE-238095-20",
+      "kind": "boundary",
+      "origin": "independent-hand-calculation",
+      "ruleVersion": "be-reg-2025-2026",
+      "sourceRefs": [
+        "docs/LAW-SPEC.md#S1",
+        "docs/LAW-SPEC.md#S2"
+      ],
+      "input": {
+        "purchasePrice": "238095,20",
+        "mode": "sole",
+        "focusRegion": "VL",
+        "flandersModest": false,
+        "flandersCoreCity": false,
+        "brusselsEpcClasses": "0"
+      },
+      "expected": {
+        "vlTaxCents": "476190",
+        "bruTaxCents": "476190",
+        "walTaxCents": "714286",
+        "minTaxCents": "476190",
+        "spreadCents": "238096"
+      },
+      "derivation": [
+        "Flanders: 23,809,520 * 200 / 10,000 = 476,190.4 -> HALF_UP 476190 cents (€4,761.90)",
+        "Brussels: (23,809,520 - 20,000,000) * 1,250 / 10,000 = 476190 cents (€4,761.90) — exact tie!",
+        "Wallonia: 23,809,520 * 300 / 10,000 = 714,285.6 -> HALF_UP 714286 cents (€7,142.86)",
+        "Spread = 714,286 - 476,190 = 238,096 cents"
+      ]
+    }
+  ],
+  "r230Probes": {
+    "amount": {
+      "basis": "BE-REG-AMOUNT-001: Non-negative EUR cents up to €5,000,000 with nl-BE dot grouping and comma decimals",
+      "digits": 2,
+      "decimal": ",",
+      "group": ".",
+      "allowGrouping": true,
+      "signed": false,
+      "empty": null,
+      "zero": 0,
+      "max": "500000000",
+      "grouped": [
+        "350.000,50",
+        35000050
+      ],
+      "extra": [
+        [
+          "600.000",
+          60000000
+        ],
+        [
+          "600.001",
+          60000100
+        ],
+        [
+          "5.000.000",
+          500000000
+        ],
+        [
+          "5.000.000,01",
+          null
+        ],
+        [
+          "1,234",
+          null
+        ],
+        [
+          "1.23",
+          null
+        ],
+        [
+          "-1",
+          null
+        ],
+        [
+          "350,000.50",
+          null
+        ]
+      ]
+    },
+    "fields": {
+      "purchasePriceField": {
+        "basis": "BE-REG-FIELD-PRICE-001: Invalid/overflow EUR purchase price retracts tax output and recovers cleanly",
+        "field": "purchasePrice",
+        "outputId": "vlTaxCents",
+        "valid": [
+          "350000",
+          700000
+        ],
+        "cases": [
+          [
+            "",
+            null
+          ],
+          [
+            "-1",
+            null
+          ],
+          [
+            "12x3",
+            null
+          ],
+          [
+            "350000,123",
+            null
+          ],
+          [
+            "1.23",
+            null
+          ],
+          [
+            "5000000,01",
+            null
+          ],
+          [
+            "0",
+            0
+          ],
+          [
+            "350.000",
+            700000
+          ]
+        ]
+      }
+    },
+    "boundaries": {
+      "brusselsAbattementCliff": {
+        "basis": "BE-REG-BRU-CLIFF-600K: €600,000 retains €200k abattement; €600,001 loses it completely (+€25,000.13)",
+        "field": "purchasePrice",
+        "outputId": "bruTaxCents",
+        "before": [
+          "599999",
+          4999988
+        ],
+        "at": [
+          "600000",
+          5000000
+        ],
+        "after": [
+          "600001",
+          7500013
+        ]
+      },
+      "flandersModestStandardCliff": {
+        "basis": "BE-REG-VL-MODEST-220K: €220,000 standard modest home keeps −€1,867; €220,001 loses it",
+        "field": "purchasePrice",
+        "outputId": "vlTaxCents",
+        "before": [
+          {
+            "purchasePrice": "219999",
+            "flandersModest": true,
+            "flandersCoreCity": false
+          },
+          253298
+        ],
+        "at": [
+          {
+            "purchasePrice": "220000",
+            "flandersModest": true,
+            "flandersCoreCity": false
+          },
+          253300
+        ],
+        "after": [
+          {
+            "purchasePrice": "220001",
+            "flandersModest": true,
+            "flandersCoreCity": false
+          },
+          440002
+        ]
+      },
+      "flandersModestCoreCliff": {
+        "basis": "BE-REG-VL-MODEST-240K: Core city / Vlaamse Rand raises modest home ceiling to €240,000",
+        "field": "purchasePrice",
+        "outputId": "vlTaxCents",
+        "before": [
+          {
+            "purchasePrice": "239999",
+            "flandersModest": true,
+            "flandersCoreCity": true
+          },
+          293298
+        ],
+        "at": [
+          {
+            "purchasePrice": "240000",
+            "flandersModest": true,
+            "flandersCoreCity": true
+          },
+          293300
+        ],
+        "after": [
+          {
+            "purchasePrice": "240001",
+            "flandersModest": true,
+            "flandersCoreCity": true
+          },
+          480002
+        ]
+      }
+    },
+    "comparisons": {
+      "threeRegionWinner": {
+        "basis": "BE-REG-COMPARE-3REG: Winner tracks exact lowest duty across Brussels win, VL/BRU tie, Flanders win, cliff, and standard mode",
+        "field": "purchasePrice",
+        "outputId": "regionComparison",
+        "quotes": [
+          {
+            "input": {
+              "purchasePrice": "200000",
+              "mode": "sole"
+            },
+            "totals": [
+              400000,
+              0,
+              600000
+            ]
+          },
+          {
+            "input": {
+              "purchasePrice": "238095,20",
+              "mode": "sole"
+            },
+            "totals": [
+              476190,
+              476190,
+              714286
+            ]
+          },
+          {
+            "input": {
+              "purchasePrice": "350000",
+              "mode": "sole"
+            },
+            "totals": [
+              700000,
+              1875000,
+              1050000
+            ]
+          },
+          {
+            "input": {
+              "purchasePrice": "600001",
+              "mode": "sole"
+            },
+            "totals": [
+              1200002,
+              7500013,
+              1800003
+            ]
+          },
+          {
+            "input": {
+              "purchasePrice": "400000",
+              "mode": "other"
+            },
+            "totals": [
+              4800000,
+              5000000,
+              5000000
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

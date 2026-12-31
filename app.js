@@ -7,6 +7,7 @@
     DEFAULT_PRICE_CENTS,
     MAX_PRICE_CENTS,
     isLawReviewDue,
+    parseEuroInputStrict,
     parseEuroInputToCents,
     sanitizeOptions,
     compareAllRegions,
@@ -393,6 +394,8 @@
 
   function renderCurve(cmp) {
     const svg = el('curveSvg');
+    const caption = document.querySelector('[data-text="curveSub"]');
+    caption.textContent = state.mode === 'other' ? t().modeOther + ' · Vlaanderen / Brussel / Wallonie' : t().curveSub;
     if (!svg) return;
     const ns = 'http://www.w3.org/2000/svg';
     const W = 640;
@@ -460,24 +463,25 @@
     svg.replaceChildren(...nodes);
   }
 
-// Validate the complete amount before parsing, saving or sharing it.
+// Validate the complete amount strictly via calculator-kit before parsing, saving or sharing it.
 function validPrice() {
   const input = document.getElementById('priceInput');
-  const raw = input.value.trim();
-  const valid = /^(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?)$/.test(raw);
-  if (input.getAttribute('aria-invalid') === String(!valid)) return valid;
-  input.setAttribute('aria-invalid', String(!valid));
-  input.style.outline = valid ? '' : '2px solid currentColor';
+  const parsed = parseEuroInputStrict(input.value);
+  const valid = parsed.ok;
   let hint = document.getElementById('amountFormatHint');
   if (!hint) {
     hint = document.createElement('small');
     hint.id = 'amountFormatHint';
     hint.setAttribute('role', 'alert');
-    hint.textContent = '⚠ 1234,56';
     input.parentElement.after(hint);
     input.setAttribute('aria-errormessage', hint.id);
   }
+  const dict = t();
+  hint.textContent = valid ? '' : ('⚠ ' + (parsed.reason === 'above-max' ? dict.maxAmountHint : dict.invalidAmountHint));
   hint.hidden = valid;
+  if (input.getAttribute('aria-invalid') === String(!valid)) return valid;
+  input.setAttribute('aria-invalid', String(!valid));
+  input.style.outline = valid ? '' : '2px solid currentColor';
   for (const node of document.querySelectorAll('#panelCompare, #panelCurve, #priceDisplay')) {
     if (valid) node.style.removeProperty('display');
     else node.style.setProperty('display', 'none', 'important');
